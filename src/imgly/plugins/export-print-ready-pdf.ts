@@ -86,10 +86,13 @@ export const ExportPrintReadyPDFPanelPlugin = (): EditorPlugin => ({
           variant: 'regular',
           label: 'common.export',
           onClick: () => {
-            if (cesdk.ui.isPanelOpen('//ly.img.panel/export-print-ready-pdf')) {
-              cesdk.ui.closePanel('//ly.img.panel/export-print-ready-pdf');
+            if (
+              cesdk.panels.getState('//ly.img.panel/export-print-ready-pdf')
+                .status !== 'closed'
+            ) {
+              cesdk.panels.close('//ly.img.panel/export-print-ready-pdf');
             } else {
-              cesdk.ui.openPanel('//ly.img.panel/export-print-ready-pdf');
+              cesdk.panels.open('//ly.img.panel/export-print-ready-pdf');
             }
           }
         });
@@ -280,10 +283,11 @@ export const ExportPrintReadyPDFPanelPlugin = (): EditorPlugin => ({
     // #endregion
 
     // #region Panel Position
-    cesdk.ui.setPanelPosition(
-      '//ly.img.panel/export-print-ready-pdf',
-      'right' as 'left' | 'right'
-    );
+    cesdk.panels.configure('//ly.img.panel/export-print-ready-pdf', {
+      // A function picks the slot per layout; 'compact' is a phone-sized editor
+      slot: ({ layout }) =>
+        layout === 'compact' ? 'ly.img.panels.bottom' : 'ly.img.panels.end'
+    });
     // #endregion
   }
 });
@@ -403,8 +407,11 @@ export const exportPrintReadyPDF = async (
       engine.block.setVisible(id, false);
     });
 
+    // A CMYK output keeps each solid CMYK color and K-only black as it is. The
+    // sRGB conversion turns each color into RGB, so the sRGB export stays RGB.
     const pdfBlob = await engine.block.export(scene, {
       mimeType: 'application/pdf',
+      ...(colorProfile !== 'srgb' && { outputColorSpace: 'CMYK' as const }),
       ...printMarks
     });
 
