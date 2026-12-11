@@ -28,7 +28,7 @@ npm install
 CE.SDK requires engine assets (fonts, icons, UI elements) served from your `public/` directory.
 
 ```bash
-curl -O https://cdn.img.ly/packages/imgly/cesdk-js/1.88.0/imgly-assets.zip
+curl -O https://cdn.img.ly/packages/imgly/cesdk-js/1.89.0-rc.0/imgly-assets.zip
 unzip imgly-assets.zip -d public/
 rm imgly-assets.zip
 ```
@@ -41,9 +41,13 @@ npm run dev
 
 Open `http://localhost:5173` in your browser.
 
-## Conversion Assets
+## PDF/X Export
 
-The Vite configuration serves the shared Ghostscript worker during development and copies `worker.browser.js`, `gs.js`, and `gs.wasm` into `dist/pdf-conversion/` for production. Deploy the complete `dist/` directory, including those assets and the emitted ICC profiles. When hosting under a subdirectory, set Vite's `base` to that deployment path before building; PDF/X conversion uses the same base.
+The export panel uses [`@imgly/pdfx-exporter`](https://www.npmjs.com/package/@imgly/pdfx-exporter). The package embeds its WebAssembly module, so the build needs no copy step. The Vite configuration adds the package's `ICC-PROFILE-LICENSES.md` to `dist/`, because the license of the bundled ISO Coated v2 profile asks for its text in every build. The module is about 17 MB, and the exporter loads it on the first export.
+
+If you only need PDF/X-4, use the engine's `pdfxConformance: 'PDF/X-4'` export option instead, available from CE.SDK 1.89. See [Export for Printing](https://img.ly/docs/cesdk/js/export-save-publish/for-printing-bca896/).
+
+The exporter needs WebAssembly SIMD: a current Chrome, Firefox or Edge, or Safari 16.4 or later.
 
 ## Configuration
 

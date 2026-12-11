@@ -12,6 +12,7 @@ import type {
   EditorPlugin,
   PrintMarkExportOptions
 } from '@cesdk/cesdk-js';
+import { exportPDFX } from '@imgly/pdfx-exporter';
 
 // #region Color Profiles
 type ColorProfile = 'fogra39' | 'gracol' | 'srgb';
@@ -350,8 +351,8 @@ export interface PrintReadyPDFOptions {
   /** Bleed margin in millimetres. */
   bleedMargin: number;
   /**
-   * Printer's marks for the PDF the conversion runs on. The panel passes what the user chose in
-   * the Print Setup panel; without it the PDF carries no marks.
+   * Printer's marks for the exported PDF. The panel passes what the user chose in the Print Setup
+   * panel; without it the PDF carries no marks.
    */
   printMarks?: PrintMarkExportOptions;
 }
@@ -359,8 +360,8 @@ export interface PrintReadyPDFOptions {
 /**
  * Export the scene as a print-ready PDF/X-4 or PDF/X-3.
  *
- * The scene is left exactly as it was found: the bleed margins and the page
- * visibility this function changes are restored before it returns.
+ * The scene is left exactly as it was found: the bleed margins this function
+ * changes are restored before it returns.
  *
  * @param engine - The Creative Engine instance
  * @param options - Page range, colour profile, PDF/X standard and bleed
@@ -385,8 +386,16 @@ export const exportPrintReadyPDF = async (
   }
 
   const pages = engine.scene.getPages();
-  const filteredPages = getPagesFromRange(pages, pageRange);
-  const hiddenPages = pages.filter((id: number) => !filteredPages.includes(id));
+  // The exporter exports each block it gets, so leave out the hidden pages
+  // here, otherwise they print.
+  const filteredPages = getPagesFromRange(pages, pageRange).filter(
+    (id: number) => engine.block.isVisible(id)
+  );
+  if (filteredPages.length === 0) {
+    throw new Error(
+      pageRange ? 'The page range matches no page' : 'No page to export'
+    );
+  }
 
   const previousMargins = new Map(
     pages.map((id: number) => [id, readMargins(engine, id)])
@@ -403,45 +412,16 @@ export const exportPrintReadyPDF = async (
       });
     }
 
-    hiddenPages.forEach((id: number) => {
-      engine.block.setVisible(id, false);
-    });
-
-    // A CMYK output keeps each solid CMYK color and K-only black as it is. The
-    // sRGB conversion turns each color into RGB, so the sRGB export stays RGB.
-    const pdfBlob = await engine.block.export(scene, {
-      mimeType: 'application/pdf',
-      ...(colorProfile !== 'srgb' && { outputColorSpace: 'CMYK' as const }),
-      ...printMarks
-    });
-
-    // Lazily load the print-ready PDF plugin so its Ghostscript WASM payload is
-    // only fetched when the user actually exports. Resolves to the installed
-    // @imgly/plugin-print-ready-pdfs-web package (bundled as its own chunk), not
-    // a runtime CDN URL.
-    const { convertToPDFX } =
-      await import('@imgly/plugin-print-ready-pdfs-web');
-
-    const { createConversionRuntime } =
-      await import('@imgly/pdf-conversion-utils');
-    const runtime = createConversionRuntime({
-      assetBaseURL: new URL(
-        `${import.meta.env.BASE_URL}pdf-conversion/`,
-        globalThis.location.href
-      )
-    });
-
-    // Convert to the selected print-ready PDF/X standard (defaults to PDF/X-4)
-    return await convertToPDFX(pdfBlob, {
-      runtime,
+    // The exporter exports each page with its bleed margins as bleed, and it
+    // picks the engine's color options for the output profile.
+    return await exportPDFX(engine, {
+      blocks: filteredPages,
       outputProfile: colorProfile,
       outputStandard,
-      title: 'Print-Ready Export'
-    }).finally(() => runtime.dispose());
-  } finally {
-    hiddenPages.forEach((id: number) => {
-      engine.block.setVisible(id, true);
+      title: 'Print-Ready Export',
+      exportOptions: printMarks
     });
+  } finally {
     previousMargins.forEach((margins, id) => {
       writeMargins(engine, id, margins);
     });
