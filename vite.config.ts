@@ -1,7 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
-import { conversionAssets } from './print-conversion-assets.mjs';
 
-// Serve the shared conversion worker, JavaScript runtime and WASM together.
 export default defineConfig({
   server: {
     port: 5173
@@ -10,11 +9,23 @@ export default defineConfig({
     outDir: 'dist',
     assetsDir: 'assets'
   },
-  optimizeDeps: {
-    exclude: [
-      '@imgly/plugin-print-ready-pdfs-web',
-      '@imgly/pdf-conversion-utils'
-    ]
-  },
-  plugins: [conversionAssets(import.meta.url)]
+  plugins: [
+    {
+      // The licence of the exporter's ISO Coated v2 profile asks for its text
+      // in every build that holds the profile.
+      name: 'pdfx-icc-profile-licenses',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'ICC-PROFILE-LICENSES.md',
+          source: readFileSync(
+            new URL(
+              '../ICC-PROFILE-LICENSES.md',
+              import.meta.resolve('@imgly/pdfx-exporter')
+            )
+          )
+        });
+      }
+    }
+  ]
 });
